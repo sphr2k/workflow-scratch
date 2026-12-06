@@ -56,7 +56,7 @@ if (event.inputs?.mode === "record-predecessor") {
   process.exit(0);
 }
 
-const {object:{sha:policyRevision}} = await github("git/ref/heads/main");
+const {object:{sha:policyRevision}} = await github(`git/ref/heads/${event.repository.default_branch}`);
 const endpoint = new URL(env.WORKFLOW_CI_URL);
 if (endpoint.protocol !== "https:" || endpoint.pathname !== "/mcp/ci" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash)
   throw new Error("Unexpected gate endpoint");

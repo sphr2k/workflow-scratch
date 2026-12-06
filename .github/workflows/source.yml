@@ -11,6 +11,7 @@ permissions:
 jobs:
   source:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == github.event.repository.default_branch && !github.event.pull_request.draft
+    environment: scratch-ci
     runs-on: ubuntu-latest
     steps:
       - name: Record a synthetic CI check and enforce the coordinator result
@@ -24,11 +25,12 @@ jobs:
           set -euo pipefail
           pull=$(jq -er .number "$GITHUB_EVENT_PATH")
           repository=$(jq -er .repository.id "$GITHUB_EVENT_PATH")
+          branch=$(jq -er .repository.default_branch "$GITHUB_EVENT_PATH")
           pr=$(gh api "repos/$GH_REPO/pulls/$pull")
           head=$(jq -er .head.sha <<<"$pr")
           base=$(jq -er .base.sha <<<"$pr")
           [[ "$head" = "$(jq -er .pull_request.head.sha "$GITHUB_EVENT_PATH")" ]]
-          [[ "$base" = "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" ]]
+          [[ "$base" = "$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha)" ]]
           changed=$(gh api "repos/$GH_REPO/pulls/$pull/files")
           jq -e 'length == 1 and (.[0].filename | IN("fixtures/alpha.txt", "fixtures/beta.txt")) and .[0].status == "modified"' <<<"$changed" >/dev/null
           file=$(jq -er '.[0].filename' <<<"$changed")
@@ -74,7 +76,7 @@ jobs:
           gate_status=$?
           set -e
           conclusion=failure
-          if [[ "$gate_status" = 0 && "$base" = "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" && "$head" = "$(gh api "repos/$GH_REPO/pulls/$pull" --jq .head.sha)" ]]; then
+          if [[ "$gate_status" = 0 && "$base" = "$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha)" && "$head" = "$(gh api "repos/$GH_REPO/pulls/$pull" --jq .head.sha)" ]]; then
             conclusion=success
           fi
           gh api -X POST "repos/$GH_REPO/check-runs" -f name=scratch-gate -f head_sha="$head" -f status=completed -f conclusion="$conclusion" -f external_id="$identity" -f details_url="$url" --jq '.html_url'

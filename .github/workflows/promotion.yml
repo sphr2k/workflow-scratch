@@ -27,13 +27,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  dispatch-release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the reviewed default-branch workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RELEASE: ${{ github.event.release.tag_name }}
+        run: |
+          case "$RELEASE" in
+            scratch-v1|scratch-v2) ;;
+            *) exit 1 ;;
+          esac
+          gh workflow run promotion.yml --ref "$DEFAULT_BRANCH" -f mode=promote -f release="$RELEASE"
   promotion:
-    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    if: github.event_name != 'release' && github.ref_name == github.event.repository.default_branch
+    environment: scratch-ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: main
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - run: node scripts/promotion.mjs
         env:
