@@ -1,0 +1,43 @@
+name: Scratch promotion
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release:
+        type: choice
+        description: Synthetic release
+        required: true
+        options: [scratch-v1, scratch-v2]
+      mode:
+        type: choice
+        description: Gate a promotion or record predecessor evidence
+        required: true
+        options: [promote, record-predecessor]
+  schedule:
+    - cron: '17 */6 * * *'
+
+permissions:
+  contents: read
+  checks: write
+  deployments: write
+
+concurrency:
+  group: scratch-protected-writer
+  cancel-in-progress: false
+
+jobs:
+  promotion:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          persist-credentials: false
+      - run: node scripts/promotion.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_CI_URL: ${{ secrets.WORKFLOW_CI_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
