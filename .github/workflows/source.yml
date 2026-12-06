@@ -1,0 +1,81 @@
+name: Scratch source
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: write
+
+jobs:
+  source:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == github.event.repository.default_branch && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record a synthetic CI check and enforce the coordinator result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW_CI_URL: ${{ secrets.WORKFLOW_CI_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          pull=$(jq -er .number "$GITHUB_EVENT_PATH")
+          repository=$(jq -er .repository.id "$GITHUB_EVENT_PATH")
+          pr=$(gh api "repos/$GH_REPO/pulls/$pull")
+          head=$(jq -er .head.sha <<<"$pr")
+          base=$(jq -er .base.sha <<<"$pr")
+          [[ "$head" = "$(jq -er .pull_request.head.sha "$GITHUB_EVENT_PATH")" ]]
+          [[ "$base" = "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" ]]
+          changed=$(gh api "repos/$GH_REPO/pulls/$pull/files")
+          jq -e 'length == 1 and (.[0].filename | IN("fixtures/alpha.txt", "fixtures/beta.txt")) and .[0].status == "modified"' <<<"$changed" >/dev/null
+          file=$(jq -er '.[0].filename' <<<"$changed")
+          marker=$(gh api "repos/$GH_REPO/contents/$file?ref=$head" --jq .content | base64 --decode)
+          [[ "$marker" =~ ^(alpha|beta)-v[0-9]+$ ]]
+          url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          identity=$(jq -cn --argjson repo "$repository" --argjson pull "$pull" --arg head "$head" --arg base "$base" '["workflow",1,"merge",$repo,$pull,$head,$base,$base]')
+          gh api -X POST "repos/$GH_REPO/check-runs" -f name=scratch-proof -f head_sha="$head" -f status=completed -f conclusion=success -f external_id="$identity" -f details_url="$url" --jq '.html_url'
+          set +e
+          node --input-type=module - "$repository" "$pull" "$head" "$base" <<'JS'
+          const [repository, pull, head, base] = process.argv.slice(2);
+          const endpoint = new URL(process.env.WORKFLOW_CI_URL);
+          if (endpoint.protocol !== "https:" || endpoint.pathname !== "/mcp/ci" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) process.exit(1);
+          const response = await fetch(endpoint, {
+            method: "POST",
+            redirect: "manual",
+            signal: AbortSignal.timeout(20000),
+            headers: {
+              accept: "application/json, text/event-stream",
+              "content-type": "application/json",
+              "cf-access-client-id": process.env.CF_ACCESS_CLIENT_ID,
+              "cf-access-client-secret": process.env.CF_ACCESS_CLIENT_SECRET,
+            },
+            body: JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"workflow_gate",arguments:{
+              version:1,repositoryId:Number(repository),policyRevision:base,
+              candidate:{kind:"merge",pullRequest:Number(pull),head,base},
+            }}}),
+          });
+          if (!response.ok) {
+            console.log("Gate transport rejected: HTTP", response.status);
+            process.exit(1);
+          }
+          const text = await response.text();
+          const message = JSON.parse(text.startsWith("{") ? text : text.split("\n").find(line => line.startsWith("data: ")).slice(6));
+          const proof = message.result?.structuredContent;
+          const candidate = proof?.candidate;
+          const valid = proof?.ok === true && proof.repositoryId === Number(repository) && proof.policyRevision === base &&
+            proof.expiresAt > Date.now() && candidate?.kind === "merge" && candidate.pullRequest === Number(pull) &&
+            candidate.head === head && candidate.base === base;
+          console.log(valid ? "Coordinator admitted the exact candidate" : "Coordinator rejected candidate: " + (proof?.code ?? "invalid_proof"));
+          if (!valid) process.exit(1);
+          JS
+          gate_status=$?
+          set -e
+          conclusion=failure
+          if [[ "$gate_status" = 0 && "$base" = "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" && "$head" = "$(gh api "repos/$GH_REPO/pulls/$pull" --jq .head.sha)" ]]; then
+            conclusion=success
+          fi
+          gh api -X POST "repos/$GH_REPO/check-runs" -f name=scratch-gate -f head_sha="$head" -f status=completed -f conclusion="$conclusion" -f external_id="$identity" -f details_url="$url" --jq '.html_url'
+          [[ "$conclusion" = success ]]

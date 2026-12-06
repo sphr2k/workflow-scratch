@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "priorities": [
+    "scratch-p0",
+    "scratch-p1"
+  ],
+  "maxActiveClaims": 4,
+  "contracts": [
+    {
+      "name": "alpha",
+      "paths": [
+        "fixtures/alpha.txt"
+      ]
+    },
+    {
+      "name": "beta",
+      "paths": [
+        "fixtures/beta.txt"
+      ]
+    }
+  ],
+  "requiredChecks": [
+    {
+      "name": "scratch-proof",
+      "appId": 15368
+    }
+  ],
+  "completion": {
+    "kind": "source"
+  },
+  "promotion": {
+    "version": 1,
+    "targets": [
+      {
+        "target": "scratch-target",
+        "environment": "scratch-target",
+        "stages": [
+          {
+            "release": "scratch-v1",
+            "source": "6b1518fd1471b9fc4842b957611b8713f6059e9e",
+            "digest": "sha256:973de3e664c04fbb2a7d909417f5cedef973aa249d12cc13c25e4e45bc9c0f5e",
+            "proof": {
+              "target": "scratch-smoke",
+              "environment": "scratch-live",
+              "repositoryId": 1486269122,
+              "appId": 15368,
+              "deploymentActorId": 41898282,
+              "check": "scratch-live",
+              "maxAgeSeconds": 86400
+            }
+          },
+          {
+            "release": "scratch-v2",
+            "source": "c8ebe0f03eb087a1ea4d105909534019d5f5b6e3",
+            "digest": "sha256:d7ac985d56463fd8c77663950ec34e87d013d6e686d9401bee81faf4af9feaaa",
+            "proof": {
+              "target": "scratch-smoke",
+              "environment": "scratch-live",
+              "repositoryId": 1486269122,
+              "appId": 15368,
+              "deploymentActorId": 41898282,
+              "check": "scratch-live",
+              "maxAgeSeconds": 86400
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
