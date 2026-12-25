@@ -1,0 +1,12 @@
+name: CI
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+  attestations: read
+jobs:
+  ci:
+    uses: sphr2k/ci/.github/workflows/product.yml@fix/title-check
