@@ -3,7 +3,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
     branches: [issue-303-base]
-permissions: {}
+permissions: {contents: read}
 jobs:
   ci:
     uses: ./.github/workflows/product.yml
