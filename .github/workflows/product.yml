@@ -21,12 +21,28 @@ jobs:
       - run: sleep 90
       - run: test ! -e fail
   result:
-    name: ${{ (github.event.action != 'edited' || github.event.changes.base) && 'result' || 'edited' }}
     needs: build
     if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions: {}
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
+      # Prototype only.
+      - if: needs.build.result == 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&event=pull_request&per_page=50"
+          while :; do
+            previous=$(gh api "$runs" --jq "[.workflow_runs[]|select(.run_number < $GITHUB_RUN_NUMBER)]|max_by(.run_number)|\"\(.id) \(.status)\"")
+            echo "previous run: $previous"
+            [ "${previous#* }" = completed ] && break
+            sleep 10
+          done
+          conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${previous% *}/jobs" --jq '.jobs[]|select(.name == "ci / result").conclusion')
+          echo "its result: $conclusion"
+          test "$conclusion" = success
       - run: echo "passed"
