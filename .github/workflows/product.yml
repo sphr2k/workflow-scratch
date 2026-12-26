@@ -1,0 +1,32 @@
+name: Copy of the check names of sphr2k/ci product.yml at 9d7e848
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  title:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "title"
+  build:
+    if: github.event.action != 'edited' || github.event.changes.base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: sleep 90
+      - run: test ! -e fail
+  result:
+    name: ${{ (github.event.action != 'edited' || github.event.changes.base) && 'result' || 'edited' }}
+    needs: build
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "passed"
