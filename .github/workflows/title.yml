@@ -1,0 +1,9 @@
+name: Title
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches: [issue-303-base]
+permissions: {contents: read}
+jobs:
+  ci:
+    uses: ./.github/workflows/title-check.yml
