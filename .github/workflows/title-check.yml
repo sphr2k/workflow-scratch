@@ -1,0 +1,12 @@
+name: Title check
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  title:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: test "${TITLE#test:}" != "$TITLE"
